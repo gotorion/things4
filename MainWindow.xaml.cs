@@ -68,8 +68,7 @@ public sealed partial class MainWindow : Window
         {
             var narrow = e.NewSize.Width < 750;
             Side.Width = narrow ? 170 : 222;
-            Body.Padding = narrow ? new Thickness(14,24,14,12) : new Thickness(44,42,44,20);
-            Search.Visibility = e.NewSize.Width < 590 ? Visibility.Collapsed : Visibility.Visible;
+            Body.Padding = narrow ? new Thickness(14,20,14,8) : new Thickness(36,28,36,8);
         };
         foreach (var page in pages)
         {
@@ -86,16 +85,15 @@ public sealed partial class MainWindow : Window
             Grid.SetColumn(count, 2);
             row.Children.Add(count);
             AutomationProperties.SetName(row, page.name);
-            Nav.Items.Add(row);
+            if (Nav.Items.Count == (int)ListKind.Trash)
+                Nav.Items.Add(new ListViewItem { Content = row, Visibility = Visibility.Collapsed });
+            else Nav.Items.Add(row);
         }
         Nav.SelectedIndex = 0;
         Input.TextCompositionStarted += (_, _) => composing = true;
         Input.TextCompositionEnded += (_, _) => composing = false;
-        Shortcut(VirtualKey.N, () => {
-            if (!CanAdd) Nav.SelectedIndex = 0;
-            Input.Focus(FocusState.Keyboard);
-        });
-        Shortcut(VirtualKey.F, () => { Search.Focus(FocusState.Keyboard); Search.SelectAll(); });
+        Shortcut(VirtualKey.N, () => BeginAdd(null));
+        Shortcut(VirtualKey.F, OpenSearch);
         timer.Tick += (_, _) => RefreshDate();
         Activated += (_, _) => RefreshDate();
         Closed += (_, _) => timer.Stop();
@@ -116,11 +114,13 @@ public sealed partial class MainWindow : Window
         {
             await vm.LoadAsync();
             loaded = true;
+            NewList.IsEnabled = true;
+            RebuildLists(null);
             Input.IsEnabled = true;
             Error.IsOpen = false;
             Render();
             timer.Start();
-            Input.Focus(FocusState.Programmatic);
+            Nav.Focus(FocusState.Programmatic);
         }
         catch (Exception ex)
         {
@@ -136,8 +136,15 @@ public sealed partial class MainWindow : Window
     void RefreshDate() { if (loaded && !busy && rendered != vm.Today) Render(); }
     void Navigate(object sender, SelectionChangedEventArgs e)
     {
-        if (Nav.SelectedIndex < 0) { Nav.SelectedIndex = (int)vm.Current; return; }
-        vm.Current = (ListKind)Nav.SelectedIndex;
+        if (rebuilding) return;
+        if (Nav.SelectedIndex < 0) { Nav.SelectedIndex = selectedIndex; return; }
+        selectedIndex = Nav.SelectedIndex;
+        vm.Selected = (Nav.SelectedItem as Grid)?.Tag as TaskList;
+        vm.Current = vm.Selected == null ? (ListKind)selectedIndex : ListKind.Custom;
+        activeTag = null;
+        selectedTask = null;
+        addingTo = null;
+        Composer.Visibility = Search.Visibility = Visibility.Collapsed;
         Search.Text = "";
         Scroll.ChangeView(null, 0, null);
         Render();
@@ -148,30 +155,45 @@ public sealed partial class MainWindow : Window
     {
         if (!loaded) return;
         rendered = vm.Today;
-        var page = pages[(int)vm.Current];
+        var list = vm.Selected;
+        var page = pages[list == null ? (int)vm.Current : 0];
+        Manage.Visibility = list == null ? Visibility.Collapsed : Visibility.Visible;
+        Finish.Visibility = list?.IsArea == false ? Visibility.Visible : Visibility.Collapsed;
+        if (list != null)
+            page = (list.Name, ListGlyph(list), 0x3983EBu, list.IsArea ? "领域里还没有待办" : "项目里还没有待办",
+                list.IsArea ? "直接添加任务，或从左下角新建项目" : "点击底部 ＋ 添加项目的下一步行动");
+        foreach (var (entry, count) in listCounts)
+        {
+            int n = vm.Items.Count(t => vm.Contains(entry, t));
+            count.Text = showCounts && n > 0 ? n.ToString() : "";
+        }
         Heading.Text = page.name;
-        DateLabel.Text = rendered.ToString("M月d日  dddd", new System.Globalization.CultureInfo("zh-CN"));
+        UpdateHeader(list);
         Symbol.Glyph = EmptyIcon.Glyph = page.glyph;
         Symbol.Foreground = EmptyIcon.Foreground = Ink(page.rgb);
         for (int i = 0; i < pages.Length; i++)
         {
             var n = vm.Items.Count(t => t.Matches((ListKind)i, rendered));
-            counts[i].Text = n == 0 ? "" : n.ToString();
+            if ((ListKind)i == ListKind.Log) n += vm.Lists.Count(l => l.Completed);
+            counts[i].Text = !showCounts || n == 0 ? "" : n.ToString();
         }
-        Composer.Visibility = CanAdd ? Visibility.Visible : Visibility.Collapsed;
+        Plus.IsEnabled = true;
         Input.PlaceholderText = vm.Current == ListKind.Upcoming ? "添加到明天" : "添加到" + page.name;
         Rows.Children.Clear();
-        foreach (var item in vm.Visible(Search.Text.Trim())) Rows.Children.Add(MakeRow(item));
+        if (vm.Current == ListKind.Log && activeTag == null)
+            foreach (var project in vm.Lists.Where(l => l.Completed &&
+                l.Name.Contains(Search.Text.Trim(), StringComparison.OrdinalIgnoreCase)))
+                Rows.Children.Add(ProjectHistory(project));
+        DrawTasks();
         Empty.Visibility = Rows.Children.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         var filtering = !string.IsNullOrWhiteSpace(Search.Text);
         EmptyTitle.Text = filtering ? "没有匹配的任务" : page.empty;
         Hint.Text = filtering ? "试试其他标题或备注关键词" : page.hint;
-        Footer.Text = $"{Rows.Children.Count} 项     ·     Ctrl + N  新建     ·     Ctrl + F  搜索";
     }
 
     Grid MakeRow(Todo item)
     {
-        var row = new Grid { Padding = new Thickness(0,9,0,9), ColumnSpacing = 6,
+        var row = new Grid { Padding = new Thickness(0,2,0,2), ColumnSpacing = 6,
             BorderBrush = Theme("DividerStrokeColorDefaultBrush"), BorderThickness = new Thickness(0,0,0,1) };
         row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         row.ColumnDefinitions.Add(new());
@@ -185,9 +207,10 @@ public sealed partial class MainWindow : Window
         }
         var text = new StackPanel { Spacing = 4 };
         text.Children.Add(new TextBlock { Text = item.Title, FontSize = 16, TextWrapping = TextWrapping.Wrap });
-        if (item.Notes.Length > 0) text.Children.Add(new TextBlock { Text = item.Notes, Opacity = .7,
-            TextWrapping = TextWrapping.Wrap, MaxLines = 2, TextTrimming = TextTrimming.CharacterEllipsis });
-        List<string> meta = [];
+        if (item.Notes.Length > 0) ((TextBlock)text.Children[0]).Text += "  ▤";
+        List<string> meta = (item.Tags ?? []).Select(t => "#" + t).ToList();
+        if (vm.Find(item.ListId) is {} owner && owner.Id != vm.Selected?.Id)
+            meta.Add(vm.PathLabel(owner));
         if (item.Done is {} done) meta.Add($"完成于 {done.ToLocalTime():yyyy-MM-dd HH:mm}");
         else
         {
@@ -200,7 +223,11 @@ public sealed partial class MainWindow : Window
             HorizontalContentAlignment = HorizontalAlignment.Stretch, Style = (Style)Application.Current.Resources["SubtleButtonStyle"] };
         Grid.SetColumn(edit, 1);
         NameControl(edit, item.Title);
-        edit.Click += async (_, _) => await Edit(item);
+        taskButtons[item.Id] = edit;
+        if (selectedTask == item.Id) edit.Background = Theme("SubtleFillColorSecondaryBrush");
+        edit.Click += (_, _) => SelectTask(item);
+        edit.DoubleTapped += async (_, _) => await Edit(item);
+        edit.KeyDown += async (_, e) => { if (e.Key == VirtualKey.Enter) { e.Handled = true; await Edit(item); } };
         row.Children.Add(edit);
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
         Grid.SetColumn(actions, 2);
@@ -208,22 +235,27 @@ public sealed partial class MainWindow : Window
         void ActionButton(string label, Func<Task> run)
         {
             var button = new Button { Content = label, Style = (Style)Application.Current.Resources["SubtleButtonStyle"] };
-            if (label == "删除")
-            {
-                button.Content = new FontIcon { Glyph = "\uE74D", FontSize = 15, Opacity = .7 };
-                NameControl(button, label);
-            }
-            if (label == "今天") button.Foreground = Theme("AccentTextFillColorPrimaryBrush");
             button.Click += async (_, _) => await run();
             actions.Children.Add(button);
         }
         if (item.Deleted) ActionButton("恢复", () => Persist(item with { Deleted = false }));
         else
         {
-            if (item.Done == null && item.Plan != rendered)
-                ActionButton("今天", () => Persist(item.Schedule(vm.Today, item.Due, Bucket.Active)));
-            ActionButton("编辑", () => Edit(item));
-            ActionButton("删除", () => Persist(item with { Deleted = true }));
+            var menu = new MenuFlyout();
+            void Option(string name, Func<Task> action)
+            {
+                var option = new MenuFlyoutItem { Text = name };
+                option.Click += async (_, _) => await action();
+                menu.Items.Add(option);
+            }
+            Option("编辑任务", () => Edit(item));
+            if (item.Done == null) Option("今天", () => Persist(item.Schedule(vm.Today, item.Due, Bucket.Active)));
+            Option("删除", () => Persist(item with { Deleted = true }));
+            row.ContextFlyout = menu;
+            var more = new Button { Content = new FontIcon { Glyph = "\uE712;", FontSize = 14 },
+                Style = (Style)Application.Current.Resources["SubtleButtonStyle"], Flyout = menu };
+            NameControl(more, "任务选项");
+            actions.Children.Add(more);
         }
         return row;
     }
@@ -231,7 +263,7 @@ public sealed partial class MainWindow : Window
     async void InputKey(object sender, KeyRoutedEventArgs e)
     {
         if (composing) return;
-        if (e.Key == VirtualKey.Escape) { Input.Text = ""; e.Handled = true; }
+        if (e.Key == VirtualKey.Escape) { Input.Text = ""; Composer.Visibility = Visibility.Collapsed; Nav.Focus(FocusState.Keyboard); e.Handled = true; }
         if (e.Key == VirtualKey.Enter) { e.Handled = true; await Create(); }
     }
     async void Add(object sender, RoutedEventArgs e) => await Create();
@@ -241,18 +273,21 @@ public sealed partial class MainWindow : Window
         var task = new Todo(Guid.NewGuid(), Input.Text.Trim());
         task = vm.Current switch
         {
+            ListKind.Custom => task.MoveTo(vm.Selected!.Id),
             ListKind.Today => task.Schedule(vm.Today, null, Bucket.Active),
             ListKind.Upcoming => task.Schedule(vm.Today.AddDays(1), null, Bucket.Active),
             ListKind.Anytime => task with { Bucket = Bucket.Active },
             ListKind.Someday => task with { Bucket = Bucket.Someday },
             _ => task
         };
+        task = task with { SectionId = addingTo, Tags = activeTag == null ? null : [activeTag] };
         if (await Persist(task))
         {
             Input.Text = Search.Text = "";
-            Scroll.ChangeView(null, 0, null);
+            Composer.Visibility = Visibility.Collapsed;
+            if (taskButtons.TryGetValue(task.Id, out var added)) added.StartBringIntoView();
         }
-        Input.Focus(FocusState.Keyboard);
+        if (Composer.Visibility == Visibility.Visible) Input.Focus(FocusState.Keyboard);
     }
 
     async Task<bool> Persist(Todo task)
@@ -266,8 +301,7 @@ public sealed partial class MainWindow : Window
             await vm.SaveAsync(task);
             Error.IsOpen = false;
             Render();
-            if (CanAdd) Input.Focus(FocusState.Programmatic);
-            else Nav.Focus(FocusState.Programmatic);
+            Nav.Focus(FocusState.Programmatic);
             return true;
         }
         catch (Exception ex)
@@ -286,14 +320,25 @@ public sealed partial class MainWindow : Window
         var title = new TextBox { Header = "任务", Text = task.Title };
         var notes = new TextBox { Header = "备注", Text = task.Notes, AcceptsReturn = true,
             TextWrapping = TextWrapping.Wrap, Height = 100 };
-        var bucket = new ComboBox { Header = "归属", ItemsSource = new[] { "收件箱", "随时", "有朝一日" },
+        var bucket = new ComboBox { Header = "任务状态", ItemsSource = new[] { "收件箱", "随时", "有朝一日" },
             SelectedIndex = (int)task.Bucket, HorizontalAlignment = HorizontalAlignment.Stretch };
         CalendarDatePicker Picker(string label, DateOnly? date) => new() { Header = label, PlaceholderText = "未设置",
             Date = date is {} d ? new DateTimeOffset(d.ToDateTime(new TimeOnly(12,0))) : null,
             Width = 210 };
         var plan = Picker("计划日期", task.Plan);
         var due = Picker("截止日期", task.Due);
-        var panel = new StackPanel { Width = 340, Spacing = 12, Children = { title, notes, bucket } };
+        var choices = vm.OrderedLists().ToList();
+        if (vm.Find(task.ListId) is { Completed: true } old) choices.Add(old);
+        var owner = new ComboBox { Header = "领域或项目", HorizontalAlignment = HorizontalAlignment.Stretch,
+            ItemsSource = choices.Select(vm.PathLabel).Prepend("无归属").ToArray(),
+            SelectedIndex = choices.FindIndex(l => l.Id == task.ListId) + 1 };
+        owner.SelectionChanged += (_, _) =>
+        {
+            if (owner.SelectedIndex > 0 && bucket.SelectedIndex == 0) bucket.SelectedIndex = 1;
+        };
+        var tags = new TextBox { Header = "标签", PlaceholderText = "用逗号分隔多个标签", Text = string.Join("，", task.Tags ?? []) };
+        var section = SectionPicker(owner, choices, task);
+        var panel = new StackPanel { Width = 340, Spacing = 10, Children = { title, notes, tags, owner, section, bucket } };
         foreach (var picker in new[] { plan, due })
         {
             var clear = new Button { Content = "清除", VerticalAlignment = VerticalAlignment.Bottom };
@@ -305,7 +350,7 @@ public sealed partial class MainWindow : Window
         bucket.SelectionChanged += (_, _) =>
         {
             if (bucket.SelectedIndex != 1) plan.Date = null;
-            if (bucket.SelectedIndex == 0) due.Date = null;
+            if (bucket.SelectedIndex == 0) { due.Date = null; owner.SelectedIndex = 0; }
         };
         var message = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Theme("SystemFillColorCriticalBrush") };
         panel.Children.Add(message);
@@ -321,7 +366,8 @@ public sealed partial class MainWindow : Window
                 if (string.IsNullOrWhiteSpace(title.Text)) { message.Text = "请输入任务名称"; return; }
                 var updated = task.Schedule(ReadDate(plan), ReadDate(due), (Bucket)bucket.SelectedIndex)
                     with { Title = title.Text.Trim(), Notes = notes.Text.Trim() };
-                args.Cancel = !await Persist(updated);
+                updated = updated.MoveTo(owner.SelectedIndex > 0 ? choices[owner.SelectedIndex - 1].Id : null);
+                args.Cancel = !await Persist(updated with { Tags = Todo.ParseTags(tags.Text), SectionId = PickedSection(section) });
                 if (args.Cancel) message.Text = Error.Message;
             }
             finally { deferral.Complete(); }

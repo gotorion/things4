@@ -10,41 +10,84 @@
     <FontIconSource Glyph="&#xE73E;" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
    </TitleBar.IconSource>
   </TitleBar>
-  <Grid Grid.Row="1" x:Name="Side" Width="222" Padding="14,14,14,18">
-   <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+  <Grid Grid.Row="1" x:Name="Side" Width="222" Padding="10,10,10,8">
+   <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
    <ListView x:Name="Nav" SelectionChanged="Navigate" SingleSelectionFollowsFocus="True">
     <ListView.ItemContainerStyle><Style TargetType="ListViewItem">
      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-     <Setter Property="MinHeight" Value="43"/>
+     <Setter Property="MinHeight" Value="36"/>
     </Style></ListView.ItemContainerStyle>
    </ListView>
-   <TextBlock Grid.Row="1" x:Name="DateLabel" Margin="14,8" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+   <Button Grid.Row="2" HorizontalAlignment="Right" Style="{StaticResource SubtleButtonStyle}" AutomationProperties.Name="侧栏选项">
+    <FontIcon Glyph="&#xE713;" FontSize="16"/>
+    <Button.Flyout><MenuFlyout>
+     <MenuFlyoutItem Text="废纸篓" Click="OpenTrash"/>
+     <ToggleMenuFlyoutItem Text="显示任务数量" IsChecked="True" Click="ToggleCounts"/>
+    </MenuFlyout></Button.Flyout>
+   </Button>
+   <Button x:Name="NewList" Margin="0,0,40,0" Grid.Row="2" IsEnabled="False" Style="{StaticResource SubtleButtonStyle}"
+           HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" AutomationProperties.Name="新建列表">
+    <StackPanel Orientation="Horizontal" Spacing="12">
+     <FontIcon Glyph="&#xE710;" FontSize="16"/><TextBlock Text="新建列表"/>
+    </StackPanel>
+    <Button.Flyout>
+     <MenuFlyout Placement="Top">
+      <MenuFlyoutItem Text="新建项目" Click="NewProject"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xEA3A;"/></MenuFlyoutItem.Icon></MenuFlyoutItem>
+      <MenuFlyoutItem Text="新建领域" Click="NewArea"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8B7;"/></MenuFlyoutItem.Icon></MenuFlyoutItem>
+     </MenuFlyout>
+    </Button.Flyout>
+   </Button>
   </Grid>
   <Border Grid.Row="1" Grid.Column="1" Background="{ThemeResource LayerFillColorDefaultBrush}"
           BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1,1,0,0" CornerRadius="8,0,0,0">
-  <Grid x:Name="Body" Padding="44,42,44,20" MaxWidth="950" RowSpacing="16">
+  <Grid x:Name="Body" Padding="36,28,36,8" MaxWidth="950" RowSpacing="8">
    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
    <Grid ColumnSpacing="10">
-    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+    <Grid x:Name="ProgressHost"/>
     <FontIcon x:Name="Symbol" FontSize="28"/>
-    <TextBlock Grid.Column="1" x:Name="Heading" FontSize="28" FontWeight="SemiBold" VerticalAlignment="Center"/>
-    <TextBox Grid.Column="2" Width="165" x:Name="Search" PlaceholderText="搜索当前列表" VerticalAlignment="Center" TextChanged="Filter"/>
+    <TextBlock Grid.Column="1" TextTrimming="CharacterEllipsis" x:Name="Heading" FontSize="28" FontWeight="SemiBold" VerticalAlignment="Center"/>
+    <Button Grid.Column="2" x:Name="Manage" Visibility="Collapsed" Style="{StaticResource SubtleButtonStyle}" AutomationProperties.Name="列表选项">
+     <FontIcon Glyph="&#xE712;" FontSize="18"/>
+     <Button.Flyout><MenuFlyout>
+      <MenuFlyoutItem x:Name="NewSection" Text="新建分组" Click="AddSection"/>
+      <MenuFlyoutItem Text="编辑列表" Click="EditList"/>
+      <MenuFlyoutItem x:Name="Finish" Text="完成项目" Click="CompleteProject"/>
+      <MenuFlyoutItem Text="删除空列表" Click="RemoveList"/>
+     </MenuFlyout></Button.Flyout>
+    </Button>
    </Grid>
    <InfoBar Grid.Row="1" x:Name="Error" Severity="Error" IsClosable="False"/>
-   <Grid Grid.Row="2" x:Name="Composer" ColumnSpacing="10">
+   <StackPanel Grid.Row="2" Spacing="6">
+    <TextBox x:Name="Search" PlaceholderText="搜索当前列表，Esc 退出" Visibility="Collapsed" TextChanged="Filter" KeyDown="SearchKey"/>
+   <Grid Visibility="Collapsed" x:Name="Composer" ColumnSpacing="10">
     <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
     <TextBox x:Name="Input" PlaceholderText="添加任务" Padding="14,11" KeyDown="InputKey"/>
     <Button Grid.Column="1" Style="{StaticResource AccentButtonStyle}" VerticalAlignment="Stretch" Click="Add" Padding="18,0" Content="＋ 添加"/>
    </Grid>
+   </StackPanel>
    <Grid Grid.Row="3">
-    <ScrollViewer x:Name="Scroll"><StackPanel x:Name="Rows"/></ScrollViewer>
+    <ScrollViewer x:Name="Scroll"><StackPanel Spacing="10">
+     <TextBlock x:Name="Description" TextWrapping="Wrap" FontSize="15" IsTextSelectionEnabled="True"/>
+     <ScrollViewer x:Name="TagBar" HorizontalScrollBarVisibility="Auto" HorizontalScrollMode="Enabled" VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled">
+      <StackPanel Orientation="Horizontal" Spacing="6" x:Name="Filters"/>
+     </ScrollViewer>
+     <StackPanel x:Name="Rows"/>
+    </StackPanel></ScrollViewer>
     <StackPanel x:Name="Empty" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="12" Margin="0,0,0,48">
      <FontIcon x:Name="EmptyIcon" FontSize="52" Opacity="0.55"/>
      <TextBlock HorizontalAlignment="Center" FontSize="18" FontWeight="SemiBold" x:Name="EmptyTitle"/>
      <TextBlock HorizontalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" x:Name="Hint" TextWrapping="Wrap"/>
     </StackPanel>
    </Grid>
-   <TextBlock x:Name="Footer" Grid.Row="4" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+   <Grid Grid.Row="4" Padding="0,6,0,0" BorderThickness="0,1,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+    <Button Grid.Column="0" x:Name="Plus" HorizontalAlignment="Center" Style="{StaticResource SubtleButtonStyle}" AutomationProperties.Name="新建任务" ToolTipService.ToolTip="新建任务" Click="ShowAdd"><FontIcon Glyph="&#xE710;" FontSize="19"/></Button>
+    <Button Grid.Column="1" x:Name="Group" HorizontalAlignment="Center" Style="{StaticResource SubtleButtonStyle}" AutomationProperties.Name="新建分组" ToolTipService.ToolTip="新建分组" Click="AddSection"><FontIcon Glyph="&#xE8A9;" FontSize="19"/></Button>
+    <Button Grid.Column="2" x:Name="When" HorizontalAlignment="Center" Style="{StaticResource SubtleButtonStyle}" AutomationProperties.Name="安排日期" ToolTipService.ToolTip="安排日期" Click="SetDates"><FontIcon Glyph="&#xE787;" FontSize="19"/></Button>
+    <Button Grid.Column="3" x:Name="Move" HorizontalAlignment="Center" Style="{StaticResource SubtleButtonStyle}" AutomationProperties.Name="移动任务" ToolTipService.ToolTip="移动任务" Click="MoveTask"><FontIcon Glyph="&#xE72A;" FontSize="19"/></Button>
+    <Button Grid.Column="4" x:Name="FindButton" HorizontalAlignment="Center" Style="{StaticResource SubtleButtonStyle}" AutomationProperties.Name="搜索" ToolTipService.ToolTip="搜索" Click="ShowSearch"><FontIcon Glyph="&#xE721;" FontSize="19"/></Button>
+   </Grid>
   </Grid>
   </Border>
  </Grid>
