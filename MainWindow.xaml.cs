@@ -55,7 +55,15 @@ public sealed partial class MainWindow : Window
             presenter.PreferredMinimumWidth = Math.Min(width, (int)(640 * scale));
             presenter.PreferredMinimumHeight = Math.Min(height, (int)(440 * scale));
         }
-        AppWindow.TitleBar.PreferredTheme = Microsoft.UI.Windowing.TitleBarTheme.UseDefaultAppMode;
+        if (AppWindowTitleBar.IsCustomizationSupported())
+        {
+            ExtendsContentIntoTitleBar = true;
+            SetTitleBar(AppTitleBar);
+        }
+        else
+        {
+            AppTitleBar.Visibility = Visibility.Collapsed;
+        }
         Root.SizeChanged += (_, e) =>
         {
             var narrow = e.NewSize.Width < 750;

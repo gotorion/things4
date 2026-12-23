@@ -1,23 +1,28 @@
 <Window x:Class="Thing4.MainWindow" Title="Thing4"
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
- <Grid x:Name="Root" Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
+ <Window.SystemBackdrop><MicaBackdrop/></Window.SystemBackdrop>
+ <Grid x:Name="Root">
+  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
   <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
-  <Grid x:Name="Side" Width="222" Padding="14,28,14,18" Background="{ThemeResource LayerOnMicaBaseAltFillColorDefaultBrush}" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,1,0">
-   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-   <StackPanel Orientation="Horizontal" Spacing="11" Margin="12,0,0,30">
-    <Border Background="#306DEF" CornerRadius="9" Width="33" Height="33"><FontIcon Glyph="&#xE73E;" FontSize="19" Foreground="White"/></Border>
-    <TextBlock Text="Thing4" FontSize="21" FontWeight="SemiBold" VerticalAlignment="Center"/>
-   </StackPanel>
-   <ListView Grid.Row="1" x:Name="Nav" SelectionChanged="Navigate" SingleSelectionFollowsFocus="True">
+  <TitleBar x:Name="AppTitleBar" Grid.ColumnSpan="2" Title="Thing4">
+   <TitleBar.IconSource>
+    <FontIconSource Glyph="&#xE73E;" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
+   </TitleBar.IconSource>
+  </TitleBar>
+  <Grid Grid.Row="1" x:Name="Side" Width="222" Padding="14,14,14,18">
+   <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+   <ListView x:Name="Nav" SelectionChanged="Navigate" SingleSelectionFollowsFocus="True">
     <ListView.ItemContainerStyle><Style TargetType="ListViewItem">
      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
      <Setter Property="MinHeight" Value="43"/>
     </Style></ListView.ItemContainerStyle>
    </ListView>
-   <TextBlock Grid.Row="2" x:Name="DateLabel" Margin="14,8" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+   <TextBlock Grid.Row="1" x:Name="DateLabel" Margin="14,8" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
   </Grid>
-  <Grid Grid.Column="1" x:Name="Body" Padding="44,42,44,20" MaxWidth="950" RowSpacing="16">
+  <Border Grid.Row="1" Grid.Column="1" Background="{ThemeResource LayerFillColorDefaultBrush}"
+          BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1,1,0,0" CornerRadius="8,0,0,0">
+  <Grid x:Name="Body" Padding="44,42,44,20" MaxWidth="950" RowSpacing="16">
    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
    <Grid ColumnSpacing="10">
     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -41,5 +46,6 @@
    </Grid>
    <TextBlock x:Name="Footer" Grid.Row="4" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
   </Grid>
+  </Border>
  </Grid>
 </Window>
